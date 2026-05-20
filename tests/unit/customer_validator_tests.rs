@@ -1,5 +1,6 @@
 use fluentval::Validator;
 use fluentval_demo::customer::{create_customer_validator, CreateCustomerRequest};
+use rstest::rstest;
 use uuid::Uuid;
 
 /// Helper to create a valid request for testing
@@ -17,7 +18,7 @@ fn valid_request() -> CreateCustomerRequest {
 }
 
 #[test]
-fn valid_request_passes_validation() {
+fn request_when_all_fields_valid_should_pass() {
     let validator = create_customer_validator();
     let request = valid_request();
 
@@ -30,7 +31,7 @@ fn valid_request_passes_validation() {
 // Name validation tests
 
 #[test]
-fn empty_name_fails_validation() {
+fn name_when_empty_should_fail() {
     let validator = create_customer_validator();
     let mut request = valid_request();
     request.name = "".to_string();
@@ -43,7 +44,7 @@ fn empty_name_fails_validation() {
 }
 
 #[test]
-fn whitespace_only_name_fails_validation() {
+fn name_when_whitespace_only_should_fail() {
     let validator = create_customer_validator();
     let mut request = valid_request();
     request.name = "   ".to_string();
@@ -55,73 +56,63 @@ fn whitespace_only_name_fails_validation() {
 
 // Email validation tests
 
-#[test]
-fn empty_email_fails_validation() {
+#[rstest]
+#[case::valid("john@example.com", true, None)]
+#[case::empty("", false, Some("email"))]
+#[case::no_at_or_domain("not-an-email", false, Some("email"))]
+#[case::missing_domain("john@", false, Some("email"))]
+#[case::missing_at_symbol("john.example.com", false, Some("email"))]
+fn email_when_provided_should_be_validated(
+    #[case] email: &str,
+    #[case] expected_valid: bool,
+    #[case] expected_error: Option<&str>,
+) {
     let validator = create_customer_validator();
     let mut request = valid_request();
-    request.email = "".to_string();
+    request.email = email.to_string();
 
     let result = validator.validate(&request);
 
-    assert!(!result.is_valid());
-    let errors: Vec<String> = result.errors().iter().map(|e| e.to_string()).collect();
-    assert!(errors.iter().any(|e| e.to_lowercase().contains("email")));
-}
-
-#[test]
-fn invalid_email_format_fails_validation() {
-    let validator = create_customer_validator();
-    let mut request = valid_request();
-    request.email = "not-an-email".to_string();
-
-    let result = validator.validate(&request);
-
-    assert!(!result.is_valid());
-    let errors: Vec<String> = result.errors().iter().map(|e| e.to_string()).collect();
-    assert!(errors.iter().any(|e| e.to_lowercase().contains("email")));
-}
-
-#[test]
-fn email_without_domain_fails_validation() {
-    let validator = create_customer_validator();
-    let mut request = valid_request();
-    request.email = "john@".to_string();
-
-    let result = validator.validate(&request);
-
-    assert!(!result.is_valid());
-}
-
-#[test]
-fn email_without_at_symbol_fails_validation() {
-    let validator = create_customer_validator();
-    let mut request = valid_request();
-    request.email = "john.example.com".to_string();
-
-    let result = validator.validate(&request);
-
-    assert!(!result.is_valid());
+    assert_eq!(result.is_valid(), expected_valid);
+    if let Some(substring) = expected_error {
+        let errors: Vec<String> = result.errors().iter().map(|e| e.to_string()).collect();
+        assert!(
+            errors.iter().any(|e| e.to_lowercase().contains(substring)),
+            "expected an error containing {substring:?}, got {errors:?}"
+        );
+    }
 }
 
 // Phone validation tests
 
-#[test]
-fn empty_phone_fails_validation() {
+#[rstest]
+#[case::valid("1234567890", true, None)]
+#[case::empty("", false, Some("phone"))]
+fn phone_when_provided_should_be_validated(
+    #[case] phone: &str,
+    #[case] expected_valid: bool,
+    #[case] expected_error: Option<&str>,
+) {
     let validator = create_customer_validator();
     let mut request = valid_request();
-    request.phone = "".to_string();
+    request.phone = phone.to_string();
 
     let result = validator.validate(&request);
 
-    assert!(!result.is_valid());
-    let errors: Vec<String> = result.errors().iter().map(|e| e.to_string()).collect();
-    assert!(errors.iter().any(|e| e.to_lowercase().contains("phone")));
+    assert_eq!(result.is_valid(), expected_valid);
+    if let Some(substring) = expected_error {
+        let errors: Vec<String> = result.errors().iter().map(|e| e.to_string()).collect();
+        assert!(
+            errors.iter().any(|e| e.to_lowercase().contains(substring)),
+            "expected an error containing {substring:?}, got {errors:?}"
+        );
+    }
 }
 
 // Alt phone validation tests
 
 #[test]
-fn empty_alt_phone_fails_validation() {
+fn alt_phone_when_empty_should_fail() {
     let validator = create_customer_validator();
     let mut request = valid_request();
     request.alt_phone = "".to_string();
@@ -132,7 +123,7 @@ fn empty_alt_phone_fails_validation() {
 }
 
 #[test]
-fn alt_phone_same_as_phone_fails_validation() {
+fn alt_phone_when_same_as_phone_should_fail() {
     let validator = create_customer_validator();
     let mut request = valid_request();
     request.phone = "1234567890".to_string();
@@ -146,7 +137,7 @@ fn alt_phone_same_as_phone_fails_validation() {
 }
 
 #[test]
-fn different_alt_phone_passes_validation() {
+fn alt_phone_when_different_from_phone_should_pass() {
     let validator = create_customer_validator();
     let mut request = valid_request();
     request.phone = "1234567890".to_string();
@@ -160,7 +151,7 @@ fn different_alt_phone_passes_validation() {
 // Multiple validation errors
 
 #[test]
-fn multiple_invalid_fields_returns_multiple_errors() {
+fn request_when_multiple_fields_invalid_should_return_multiple_errors() {
     let validator = create_customer_validator();
     let mut request = valid_request();
     request.name = "".to_string();
@@ -173,3 +164,20 @@ fn multiple_invalid_fields_returns_multiple_errors() {
     assert!(result.errors().len() >= 3);
 }
 
+#[rstest]
+#[case::valid_number(Some("1234567890"), true)]
+#[case::another_valid_number(Some("0987654321"), true)]
+#[case::empty_string(Some(""), false)]
+#[case::none_is_skipped(None, true)]
+fn referral_phone_when_provided_should_be_validated(
+    #[case] referral_phone: Option<&str>,
+    #[case] expected_valid: bool,
+) {
+    let validator = create_customer_validator();
+    let mut request = valid_request();
+    request.referral_phone = referral_phone.map(|s| s.to_string());
+
+    let result = validator.validate(&request);
+
+    assert_eq!(result.is_valid(), expected_valid);
+}
